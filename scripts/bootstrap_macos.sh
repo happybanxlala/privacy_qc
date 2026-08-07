@@ -21,3 +21,5 @@ uv pip install \
     "ruff>=0.9,<1"
 
 "$PROJECT_ROOT/.venv/bin/python" scripts/audit_video_runtime.py
+"$PROJECT_ROOT/scripts/fetch_face_models.sh"
+"$PROJECT_ROOT/.venv/bin/python" scripts/audit_identity_runtime.py --require-models

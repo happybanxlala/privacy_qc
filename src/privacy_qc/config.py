@@ -22,6 +22,18 @@ class ScanConfig:
 class ModelsConfig:
     face_detector: str
     face_recognizer: str
+    yunet_path: Path
+    sface_path: Path
+    detector_score_threshold: float
+    detector_nms_threshold: float
+    detector_top_k: int
+
+
+@dataclass(frozen=True)
+class IdentityConfig:
+    minimum_reference_face_size: int
+    minimum_reference_laplacian_variance: float
+    comparison_top_k: int
 
 
 @dataclass(frozen=True)
@@ -34,6 +46,7 @@ class ReportConfig:
 class AppConfig:
     scan: ScanConfig
     models: ModelsConfig
+    identity: IdentityConfig
     report: ReportConfig
 
 
@@ -72,6 +85,37 @@ def _boolean(mapping: Mapping[str, Any], key: str, location: str) -> bool:
     return value
 
 
+def _integer(mapping: Mapping[str, Any], key: str, location: str, *, minimum: int) -> int:
+    value = mapping[key]
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+        raise ConfigError(f"{location}.{key} must be an integer >= {minimum}")
+    return value
+
+
+def _number(
+    mapping: Mapping[str, Any],
+    key: str,
+    location: str,
+    *,
+    minimum: float,
+    maximum: float | None = None,
+) -> float:
+    value = mapping[key]
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise ConfigError(f"{location}.{key} must be a number")
+    number = float(value)
+    if number < minimum or (maximum is not None and number > maximum):
+        range_text = f"between {minimum} and {maximum}" if maximum is not None else f">= {minimum}"
+        raise ConfigError(f"{location}.{key} must be {range_text}")
+    return number
+
+
+def _path(mapping: Mapping[str, Any], key: str, location: str, base: Path) -> Path:
+    raw = _string(mapping, key, location)
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else base / path
+
+
 def load_config(path: str | Path) -> AppConfig:
     """Load and validate configuration without network or model side effects."""
     config_path = Path(path)
@@ -88,13 +132,35 @@ def load_config(path: str | Path) -> AppConfig:
         raise ConfigError(f"Malformed YAML in configuration file {config_path}: {exc}") from exc
 
     root = _mapping(loaded, "configuration root")
-    _exact_keys(root, {"scan", "models", "report"}, "configuration root")
+    _exact_keys(root, {"scan", "models", "identity", "report"}, "configuration root")
 
     scan = _mapping(root["scan"], "scan")
     models = _mapping(root["models"], "models")
+    identity = _mapping(root["identity"], "identity")
     report = _mapping(root["report"], "report")
     _exact_keys(scan, {"mode"}, "scan")
-    _exact_keys(models, {"face_detector", "face_recognizer"}, "models")
+    _exact_keys(
+        models,
+        {
+            "face_detector",
+            "face_recognizer",
+            "yunet_path",
+            "sface_path",
+            "detector_score_threshold",
+            "detector_nms_threshold",
+            "detector_top_k",
+        },
+        "models",
+    )
+    _exact_keys(
+        identity,
+        {
+            "minimum_reference_face_size",
+            "minimum_reference_laplacian_variance",
+            "comparison_top_k",
+        },
+        "identity",
+    )
     _exact_keys(report, {"screenshots", "contact_sheet"}, "report")
 
     return AppConfig(
@@ -102,6 +168,27 @@ def load_config(path: str | Path) -> AppConfig:
         models=ModelsConfig(
             face_detector=_string(models, "face_detector", "models"),
             face_recognizer=_string(models, "face_recognizer", "models"),
+            yunet_path=_path(models, "yunet_path", "models", config_path.parent),
+            sface_path=_path(models, "sface_path", "models", config_path.parent),
+            detector_score_threshold=_number(
+                models, "detector_score_threshold", "models", minimum=0.0, maximum=1.0
+            ),
+            detector_nms_threshold=_number(
+                models, "detector_nms_threshold", "models", minimum=0.0, maximum=1.0
+            ),
+            detector_top_k=_integer(models, "detector_top_k", "models", minimum=1),
+        ),
+        identity=IdentityConfig(
+            minimum_reference_face_size=_integer(
+                identity, "minimum_reference_face_size", "identity", minimum=1
+            ),
+            minimum_reference_laplacian_variance=_number(
+                identity,
+                "minimum_reference_laplacian_variance",
+                "identity",
+                minimum=0.0,
+            ),
+            comparison_top_k=_integer(identity, "comparison_top_k", "identity", minimum=1),
         ),
         report=ReportConfig(
             screenshots=_boolean(report, "screenshots", "report"),

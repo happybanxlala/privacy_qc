@@ -4,13 +4,17 @@ This is the canonical licensing manifest for Python Privacy QC. Dependency chang
 must update this document. Version entries are project constraints until a lock file
 or release manifest records an exact resolved environment.
 
-## Approved components through Phase 1
+## Approved components through Phase 2
 
 | Component | Version | Code license | Model license | Model source | Commercial-use status | Notes / implications |
 | --- | --- | --- | --- | --- | --- | --- |
 | setuptools | `>=68` (build only) | MIT | N/A | N/A | Permissive | Packaging backend; not a runtime dependency. |
 | PyAV | `==18.0.0` | BSD-3-Clause | N/A | N/A | Permissive code; linked-library terms apply separately | Direct runtime dependency, built from the official source distribution rather than installed from a PyPI wheel. Requires Python >=3.11. |
 | FFmpeg libraries | `8.1.2` | LGPL-2.1-or-later for the selected build | N/A | N/A | Approved LGPL configuration | Locally source-built shared libraries used by PyAV. GPL, nonfree, network, and external autodetection are disabled. See the binary audit below. |
+| NumPy | `==2.3.5` | BSD-3-Clause; compatible vendored notices | N/A | N/A | Permissive | Direct runtime dependency because Phase 2 validates and compares arrays. The reviewed macOS x86-64 wheel uses Apple Accelerate and bundles no `.dylibs`. |
+| opencv-python-headless | `==4.13.0.92` | wheel scripts MIT; OpenCV Apache-2.0; bundled-library terms below | N/A | N/A | Approved for commercial use subject to notices | Sole `cv2` provider and smallest package containing `FaceDetectorYN` and `FaceRecognizerSF`; no contrib package or second OpenCV package is installed. |
+| YuNet | `face_detection_yunet_2023mar.onnx` | Demo/code MIT | MIT | OpenCV Zoo tag `4.10.0` | Permissive; commercial use allowed | Exact unquantized detector weight, obtained only by explicit setup and not committed. |
+| SFace | `face_recognition_sface_2021dec.onnx` | Demo/code Apache-2.0 | Apache-2.0 | OpenCV Zoo tag `4.10.0` | Permissive; commercial use allowed subject to Apache notice/patent terms | Exact unquantized MobileFaceNet/SFace weight, obtained only by explicit setup and not committed. |
 | PyYAML | `>=6.0.2,<7` | MIT | N/A | N/A | Permissive | Configuration is parsed locally with `safe_load`. |
 | pytest | `>=8.3,<9` (development only) | MIT | N/A | N/A | Permissive | Test runner; excluded from runtime installation. |
 | Ruff | `>=0.9,<1` (development only) | MIT | N/A | N/A | Permissive | Linter and formatter; excluded from runtime installation. |
@@ -21,10 +25,10 @@ merely through a transitive path. A future environment lock or release artifact 
 capture and review its own exact resolution rather than relying on the observation
 below.
 
-### Observed Phase 1 validation environment
+### Observed Phase 2 validation environment
 
 The Intel macOS/Python 3.13.14 validation environment resolved the following packages.
-This table records the environment reviewed during Phase 1; `uv.lock` is the canonical
+This table records the environment reviewed during Phase 2; `uv.lock` is the canonical
 Python resolution.
 
 | Component | Resolved version | Relationship | Code license | Commercial-use status | Notes / implications |
@@ -32,6 +36,8 @@ Python resolution.
 | PyYAML | 6.0.3 | Direct runtime | MIT | Permissive | No dependencies. |
 | PyAV | 18.0.0 | Direct runtime | BSD-3-Clause | Permissive code | Official sdist SHA-256 `4ef7e72c3d3a872584a1215173b16e0226811037f40dcdbf75992631098df1ba`; source-built against the reviewed FFmpeg libraries below. |
 | FFmpeg | 8.1.2 | Native runtime libraries linked by PyAV | LGPL-2.1-or-later | Approved LGPL configuration | Official source tarball SHA-256 `464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c`. |
+| NumPy | 2.3.5 | Direct runtime and OpenCV requirement | BSD-3-Clause | Permissive | PyPI macOS 14+ CPython 3.13 x86-64 wheel SHA-256 `afaffc4393205524af9dfa400fa250143a6c3bc646c08c9f5e25a9f4b4d6a903`; actual native extensions link Apple Accelerate and system libraries only. |
+| opencv-python-headless | 4.13.0.92 (`cv2` 4.13.0) | Direct runtime | MIT packaging / Apache-2.0 OpenCV / permissive bundled libraries | Approved with redistribution notice caveat below | PyPI CPython ABI3 macOS 14+ x86-64 wheel SHA-256 `3e0a6f0a37994ec6ce5f59e936be21d5d6384a4556f2d2da9c2f9c5dc948394c`. |
 | pytest | 8.4.2 | Direct development | MIT | Permissive | Test environment only. |
 | Ruff | 0.16.2 | Direct development | MIT | Permissive | Development tool only. |
 | iniconfig | 2.3.0 | pytest transitive | MIT | Permissive | Development test environment only. |
@@ -43,6 +49,89 @@ Python resolution.
 
 uv 0.12.2 (Apache-2.0 OR MIT) created the Python 3.13.14 environment and resolved the
 committed `uv.lock`; it is installation tooling rather than a runtime dependency.
+
+### Phase 2 OpenCV wheel and native binary audit
+
+The selected Python distribution is exactly
+`opencv_python_headless-4.13.0.92-cp37-abi3-macosx_14_0_x86_64.whl` from PyPI:
+
+```text
+https://files.pythonhosted.org/packages/2d/1e/6f9e38005a6f7f22af785df42a43139d0e20f169eb5787ce8be37ee7fcc9/opencv_python_headless-4.13.0.92-cp37-abi3-macosx_14_0_x86_64.whl
+SHA-256 3e0a6f0a37994ec6ce5f59e936be21d5d6384a4556f2d2da9c2f9c5dc948394c
+```
+
+The wheel's packaging scripts are MIT and the included OpenCV binary is Apache-2.0.
+The corresponding sources are `opencv/opencv-python` tag `4.13.0.92` and
+`opencv/opencv` tag `4.13.0`; the binary reports version-control identity
+`4.13.0-1-gb4c5ec4042`.
+`FaceDetectorYN` and `FaceRecognizerSF` are in the main OpenCV package, so contrib is
+not required. The headless flavor avoids Qt and an additional OpenCV package, although
+the macOS binary still uses system Cocoa/AVFoundation frameworks. Build information
+reports non-free algorithms `NO`, FFmpeg `NO`, and AVFoundation `YES`.
+Apple system frameworks and `libSystem`/`libc++` are dynamically referenced platform
+components and are not redistributed in the wheel.
+
+Direct wheel extraction and `otool -L` inspection found only these bundled dylibs:
+
+| Bundled library | Exact artifact version | License | Finding |
+| --- | --- | --- | --- |
+| libaom | `3.13.1` | BSD-2-Clause | Permissive AV1 implementation; notice is bundled. |
+| libavif | `16.3.0` | BSD-2-Clause | Permissive; notice is bundled. |
+| dav1d | ABI `7` | BSD-2-Clause | Permissive; notice is bundled. |
+| libvmaf | `3.0.0` | BSD-2-Clause-Patent | Permissive with an express patent grant; see caveat below. |
+
+There is no FFmpeg, x264, x265, Qt, or other third-party dylib in this exact wheel.
+Accordingly it does not replace or dynamically load the project's separately audited
+PyAV/FFmpeg libraries. The earlier Python-3.13-compatible 4.11.0.86 macOS wheel was
+rejected after extraction because it bundled a large FFmpeg dependency graph including
+`libx264.164.dylib` and `libx265.215.dylib`.
+
+The 4.13 wheel's `LICENSE-3RD-PARTY.txt` includes the aom, libavif, and dav1d terms but
+does not name its bundled `libvmaf.3.dylib`. That omission is recorded rather than
+hidden. The actual dylib identifies version 3.0.0, and the immutable upstream
+`Netflix/vmaf` tag `v3.0.0` supplies the BSD-2-Clause-Patent license. This resolves use
+and commercial-use terms for local installation. Anyone redistributing the wheel must
+supplement the wheel notices with the VMAF copyright, license conditions, disclaimer,
+and patent text; this source repository redistributes neither wheel nor dylib.
+
+The exact NumPy wheel metadata and contents were also inspected. Its main license is
+BSD-3-Clause, with compatible MIT/Zlib/other notices for included source. Although its
+generic license file documents possible OpenBLAS/LAPACK/GCC-runtime bundles, the exact
+macOS x86-64 wheel contains no `numpy/.dylibs`; its linalg extension links Apple
+Accelerate, `libc++`, and `libSystem`. OpenCV declares only NumPy as a Python dependency,
+and NumPy adds no Python runtime dependency. No unexpected Python transitive package
+entered `uv.lock`.
+
+### Phase 2 model artifact audit
+
+Models are not repository binaries and are never downloaded by `privacy-qc compare` or
+pytest. `scripts/fetch_face_models.sh` performs an explicit HTTPS fetch into ignored
+`.local/models/`, verifies the fixed SHA-256, and refuses an existing mismatched file.
+Both URLs are pinned to immutable OpenCV Zoo release tag `4.10.0`; no latest-version or
+alternate/quantized fallback exists.
+
+| Component | Exact filename | Exact URL | SHA-256 | Code/demo license | Weight license | Decision |
+| --- | --- | --- | --- | --- | --- | --- |
+| YuNet | `face_detection_yunet_2023mar.onnx` | `https://media.githubusercontent.com/media/opencv/opencv_zoo/4.10.0/models/face_detection_yunet/face_detection_yunet_2023mar.onnx` | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | MIT | MIT (directory license explicitly covers all files) | Approved |
+| SFace | `face_recognition_sface_2021dec.onnx` | `https://media.githubusercontent.com/media/opencv/opencv_zoo/4.10.0/models/face_recognition_sface/face_recognition_sface_2021dec.onnx` | `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` | Apache-2.0 | Apache-2.0 (directory license explicitly covers all files) | Approved |
+
+The corresponding Git LFS pointer object IDs equal these SHA-256 values. YuNet is the
+unquantized fixed-input `2023mar` model selected for OpenCV 4.x compatibility; the newer
+`2026may` model targets the OpenCV 5 ONNX Runtime engine and is intentionally not
+substituted. SFace is the unquantized MobileFaceNet instance using SFace loss and the
+official five-landmark alignment path. Commercial use and redistribution are permitted
+by MIT/Apache-2.0 if their notice conditions are followed. Model quality, biometric and
+privacy law, and third-party image/data rights remain separate operational obligations;
+no training dataset is installed or redistributed here.
+
+### Phase 2 fixture licensing
+
+`fixtures/phase2/synthetic_identity.png` is a project-requested, AI-generated original
+depicting a fictional adult, created specifically for these tests with no source photo.
+All other Phase 2 images are deterministic mechanical derivatives or original blank/
+invalid data created by `scripts/generate_phase2_fixtures.py`. No external dataset,
+production image, or third-party photograph is redistributed. Full provenance and the
+generation constraints are in `fixtures/phase2/README.md`.
 
 ### PyAV and FFmpeg binary audit
 
@@ -93,10 +182,10 @@ distribution must provide the exact corresponding FFmpeg source and notices and 
 with LGPL relinking and reverse-engineering requirements. Codec patent obligations are
 jurisdiction- and use-dependent and are not resolved by the software license review.
 
-No model, model weight, dataset, pretrained asset, AI runtime, face/computer-vision
-runtime, telemetry client, remote logger, or cloud SDK is installed in Phase 1.
+No model binary is committed. No dataset, telemetry client, remote logger, or cloud SDK
+is installed. Phase 2 operational inference remains local.
 
-## Future roadmap components — NOT INSTALLED IN PHASE 1
+## Future roadmap components — NOT INSTALLED IN PHASE 2
 
 The following names are roadmap context only. They are not dependencies, integrations,
 or approved selections. Licensing must be verified from the exact source, artifact,
@@ -104,9 +193,6 @@ version, and build configuration before introduction.
 
 | Component | Version | Code license | Model license | Model source | Commercial-use status | Notes / implications |
 | --- | --- | --- | --- | --- | --- | --- |
-| OpenCV | Not installed | TBD — verify before introduction | N/A | N/A | TBD | Candidate only. |
-| YuNet | Not installed | TBD — verify before introduction | TBD — verify before introduction | TBD — verify before introduction | TBD | Candidate model only. |
-| SFace | Not installed | TBD — verify before introduction | TBD — verify before introduction | TBD — verify before introduction | TBD | Candidate model only. |
 | RT-DETR / permissive detector | Not installed | TBD — verify before introduction | TBD — verify before introduction | TBD — verify before introduction | TBD | Candidate family only; exact implementation and weights are undecided. |
 | ByteTrack | Not installed | TBD — verify before introduction | N/A | N/A | TBD | Candidate only. |
 | ONNX Runtime | Not installed | TBD — verify before introduction | N/A | N/A | TBD | Candidate runtime only. |
