@@ -21,12 +21,14 @@ from privacy_qc.video.domain import (
 from privacy_qc.video.shots import HardCutDetector
 
 FrameAnalyser = Callable[[VideoFrame, int], int]
+FrameObserver = Callable[[VideoFrame, FrameRecord], None]
 
 
 def scan_video(
     path: str | Path,
     *,
     frame_analyser: FrameAnalyser | None = None,
+    frame_observer: FrameObserver | None = None,
 ) -> FrameManifest:
     """Decode a local video and account for every frame emitted by the decoder."""
     records: list[FrameRecord] = []
@@ -62,6 +64,17 @@ def scan_video(
                         record, frame_failures = _account_frame(frame, frame_index, analyse)
                         records.append(record)
                         failures.extend(frame_failures)
+                        if frame_observer is not None:
+                            try:
+                                frame_observer(frame, record)
+                            except Exception as exc:
+                                failures.append(
+                                    ScanFailure(
+                                        FailureStage.ANALYSIS,
+                                        f"Frame observer failed: {exc}",
+                                        frame_index,
+                                    )
+                                )
             except (av.FFmpegError, OSError) as exc:
                 failures.append(ScanFailure(FailureStage.DEMUX, f"Video demux failed: {exc}"))
     finally:

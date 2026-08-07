@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -37,6 +38,13 @@ class IdentityConfig:
 
 
 @dataclass(frozen=True)
+class Phase3Config:
+    detector_score_threshold: float
+    candidate_metric: str
+    candidate_threshold: float
+
+
+@dataclass(frozen=True)
 class ReportConfig:
     screenshots: bool
     contact_sheet: bool
@@ -47,6 +55,7 @@ class AppConfig:
     scan: ScanConfig
     models: ModelsConfig
     identity: IdentityConfig
+    phase3: Phase3Config
     report: ReportConfig
 
 
@@ -104,6 +113,8 @@ def _number(
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         raise ConfigError(f"{location}.{key} must be a number")
     number = float(value)
+    if not math.isfinite(number):
+        raise ConfigError(f"{location}.{key} must be finite")
     if number < minimum or (maximum is not None and number > maximum):
         range_text = f"between {minimum} and {maximum}" if maximum is not None else f">= {minimum}"
         raise ConfigError(f"{location}.{key} must be {range_text}")
@@ -132,11 +143,12 @@ def load_config(path: str | Path) -> AppConfig:
         raise ConfigError(f"Malformed YAML in configuration file {config_path}: {exc}") from exc
 
     root = _mapping(loaded, "configuration root")
-    _exact_keys(root, {"scan", "models", "identity", "report"}, "configuration root")
+    _exact_keys(root, {"scan", "models", "identity", "phase3", "report"}, "configuration root")
 
     scan = _mapping(root["scan"], "scan")
     models = _mapping(root["models"], "models")
     identity = _mapping(root["identity"], "identity")
+    phase3 = _mapping(root["phase3"], "phase3")
     report = _mapping(root["report"], "report")
     _exact_keys(scan, {"mode"}, "scan")
     _exact_keys(
@@ -160,6 +172,11 @@ def load_config(path: str | Path) -> AppConfig:
             "comparison_top_k",
         },
         "identity",
+    )
+    _exact_keys(
+        phase3,
+        {"detector_score_threshold", "candidate_metric", "candidate_threshold"},
+        "phase3",
     )
     _exact_keys(report, {"screenshots", "contact_sheet"}, "report")
 
@@ -190,8 +207,32 @@ def load_config(path: str | Path) -> AppConfig:
             ),
             comparison_top_k=_integer(identity, "comparison_top_k", "identity", minimum=1),
         ),
+        phase3=Phase3Config(
+            detector_score_threshold=_number(
+                phase3,
+                "detector_score_threshold",
+                "phase3",
+                minimum=0.0,
+                maximum=1.0,
+            ),
+            candidate_metric=_candidate_metric(phase3),
+            candidate_threshold=_number(
+                phase3,
+                "candidate_threshold",
+                "phase3",
+                minimum=-1.0,
+                maximum=1.0,
+            ),
+        ),
         report=ReportConfig(
             screenshots=_boolean(report, "screenshots", "report"),
             contact_sheet=_boolean(report, "contact_sheet", "report"),
         ),
     )
+
+
+def _candidate_metric(mapping: Mapping[str, Any]) -> str:
+    metric = _string(mapping, "candidate_metric", "phase3")
+    if metric != "max_similarity":
+        raise ConfigError("phase3.candidate_metric must be max_similarity")
+    return metric

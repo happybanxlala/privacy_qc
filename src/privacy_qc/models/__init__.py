@@ -1,4 +1,4 @@
-"""Reviewed local YuNet/SFace runtime used for Phase 2 static images."""
+"""Reviewed local YuNet/SFace runtime shared by Phase 2 and Phase 3."""
 
 from privacy_qc.models.face_runtime import (
     FaceAlignmentError,

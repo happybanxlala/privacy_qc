@@ -4,21 +4,20 @@ Python Privacy QC is a local-first command-line project whose eventual purpose i
 surface evidence for human privacy review. It does not prove that a video has passed
 privacy QC.
 
-## Current status: Phase 2 — Face Identity Engine
+## Current status: Phase 3 — Full-Frame Leak Scanner MVP
 
-Phase 2 builds an `IdentityProfile` for one designated person from deliberately chosen
-static reference images, then compares static candidate images and emits auditable
-cosine-similarity evidence. It uses local YuNet detection and SFace alignment/features.
-Every accepted reference retains its own independent embedding; a centroid is derived
-without replacing those source features.
+Phase 3 connects the Phase 2 `IdentityProfile` and YuNet/SFace evidence engine to the
+Phase 1 sequential PyAV accounting pipeline. Every decoder-emitted frame enters the
+face-analysis observer exactly once; there is no second decode loop and no sampling.
+Every detected face is compared independently, including multi-face frames. Full
+per-reference, max, top-K, and centroid cosine-similarity evidence remains available
+even below the configured candidate-retention threshold.
 
-This phase does not scan video frames. It contains no multi-face video scanning,
-tracking, temporal reasoning, person detection, head rescue, blur/mosaic privacy
-classification, leak aggregation, risk scoring, production report, GUI, cloud service,
-or telemetry. Similarity is evidence for human review, not identity truth or a privacy
-verdict.
+The output is candidate evidence for human review, not identity truth or a privacy
+verdict. Zero retained candidates means only that this scan retained none under its
+current calibration. It does not establish absence or safety.
 
-The Phase 1 frame-integrity core remains unchanged. It establishes that every frame
+The Phase 1 frame-integrity core remains the authoritative frame path. It establishes that every frame
 emitted by the selected decoder enters the Phase 1 accounting path. A complete run
 reports `FRAME_INTEGRITY_COMPLETE`; missing timing, decode/demux error,
 frame-processing error, unsupported stream layout, or zero-frame input reports
@@ -81,7 +80,7 @@ a model or contacts the network.
 
 ## CLI
 
-Run Phase 1 frame-integrity accounting:
+Run Phase 1 frame-integrity accounting only:
 
 ```bash
 uv run privacy-qc scan video.mov
@@ -89,8 +88,23 @@ uv run privacy-qc scan video.mov
 
 The command writes a JSON manifest containing summary counters, failure evidence, and
 one `FrameRecord` per emitted frame. Exit code `0` means frame integrity is complete;
-exit code `2` means `QC_INCOMPLETE`. The legacy `--references` option remains accepted
-but is not opened or used in Phase 1.
+exit code `2` means `QC_INCOMPLETE`.
+
+Run the Phase 3 full-frame evidence scan:
+
+```bash
+uv run privacy-qc scan video.mov \
+  --references fixtures/phase2/reference_gallery/ \
+  --config config.yaml \
+  --output-dir privacy_qc_output/
+```
+
+Supplying `--references` activates Phase 3. It writes canonical rich JSON, a
+one-row-per-detected-face CSV, and deterministic candidate screenshots when enabled.
+`PHASE3_SCAN_COMPLETE` means the Phase 1 and Phase 3 processing paths completed; it is
+not `PASS`, `SAFE`, identity confirmation, or a no-leak conclusion. Any required
+detector, embedding, comparison, accounting, screenshot, or report failure returns
+`QC_INCOMPLETE` and a nonzero exit.
 
 Build one Reference Gallery and compare a directory of static validation images:
 
@@ -118,7 +132,7 @@ Successful candidate JSON includes:
 - `centroid_similarity`: cosine similarity to the L2-normalized mean of individually
   L2-normalized reference embeddings.
 
-No identity decision threshold is hard-coded. Detector confidence, minimum reference
+No identity truth threshold is hard-coded. Detector confidence, minimum reference
 face size, reference Laplacian-variance quality threshold, and top-K are separate
 configuration concepts. Laplacian variance is a deterministic sharpness heuristic,
 not a universal quality judgment.
@@ -160,11 +174,13 @@ decoded coverage.
 
 Fixture sources and regeneration details are in
 [`fixtures/phase1/README.md`](fixtures/phase1/README.md) and
-[`fixtures/phase2/README.md`](fixtures/phase2/README.md).
+[`fixtures/phase2/README.md`](fixtures/phase2/README.md), plus the Phase 3 Golden
+fixture in [`fixtures/phase3/README.md`](fixtures/phase3/README.md).
 
 ```bash
 uv run python scripts/generate_phase1_fixtures.py
 uv run python scripts/generate_phase2_fixtures.py
+uv run python scripts/generate_phase3_fixtures.py
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
@@ -174,10 +190,13 @@ See [`docs/00_project_charter.md`](docs/00_project_charter.md) for the authorita
 invariants and [`docs/licenses.md`](docs/licenses.md) for the dependency and binary
 licensing audit.
 
-## Phase 2 limitations
+## Phase 3 limitations
 
-Phase 2 handles qualified static-image comparison only. Face performance varies with
-pose, illumination, occlusion, image quality, and face size. A high similarity does not
-establish identity, and a low or unavailable similarity does not establish absence.
-Human review remains authoritative. Video face scanning begins only in a later phase;
-`FRAME_INTEGRITY_COMPLETE` must never be read as an identity or privacy conclusion.
+Face performance varies with pose, illumination, occlusion, image quality, and face
+size. A high similarity does not establish identity, and a low or unavailable
+similarity does not establish absence. Detector and candidate thresholds are initial
+recall-first calibration values, not universal constants. Human review remains
+authoritative. Phase 3 has no temporal analysis/windows, event aggregation, tracking,
+person detection, Head ROI Rescue, blur/mosaic or visibility classification, risk
+scoring, evidence fusion, privacy verdict, GUI, cloud service, or telemetry. Those
+Phase 4+ concerns are not implemented.

@@ -39,3 +39,16 @@ Phase 0 establishes only the project, package, CLI stub, configuration loader, l
 tests, and licensing documentation. It does not implement video, frame, model,
 identity, tracking, privacy-analysis, scoring, or reporting behavior.
 
+## Current Phase 3 boundary
+
+Phase 3 is the Full-Frame Leak Scanner MVP. It joins the authoritative Phase 1
+decoder-emitted frame sequence to Phase 2 YuNet/SFace similarity evidence, retains all
+detected faces and raw below-threshold evidence, and emits deterministic JSON, CSV,
+and optional candidate screenshots. `PHASE3_SCAN_COMPLETE` states evidence-processing
+completion only. It is not proof of identity, target absence, redaction quality, or
+video safety.
+
+Phase 3 deliberately excludes temporal reasoning, temporal windows, aggregation,
+tracking, person detection, Head ROI Rescue, privacy visibility or blur/mosaic
+classification, leak-event detection, risk scoring, evidence fusion, automated
+privacy verdicts, video modification, GUI, cloud services, and telemetry.

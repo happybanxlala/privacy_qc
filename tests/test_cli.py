@@ -33,9 +33,7 @@ def test_installed_console_help() -> None:
     assert "analysis" in result.stdout
 
 
-def test_scan_completes_frame_integrity_without_network_or_reference_access(
-    monkeypatch, capsys
-) -> None:
+def test_scan_completes_frame_integrity_without_network_access(monkeypatch, capsys) -> None:
     def unexpected_network(*args, **kwargs):
         raise AssertionError("Phase 1 scan attempted network access")
 
@@ -44,8 +42,6 @@ def test_scan_completes_frame_integrity_without_network_or_reference_access(
         [
             "scan",
             str(FIXTURES / "hard_cut.nut"),
-            "--references",
-            "definitely-missing-references/",
         ]
     )
     captured = capsys.readouterr()
@@ -97,6 +93,10 @@ identity:
   minimum_reference_face_size: 1
   minimum_reference_laplacian_variance: 0.0
   comparison_top_k: 2
+phase3:
+  detector_score_threshold: 0.5
+  candidate_metric: max_similarity
+  candidate_threshold: 0.3
 report:
   screenshots: true
   contact_sheet: true
@@ -214,6 +214,47 @@ def test_compare_candidate_no_face_is_explicitly_unscorable(
     assert exit_code == 0
     assert output["candidates"][0]["status"] == "UNSCORABLE"
     assert output["candidates"][0]["validation"]["reason"] == "NO_FACE"
+
+
+def test_scan_with_references_runs_phase3_and_writes_evidence(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    references = tmp_path / "references"
+    references.mkdir()
+    _write_image(references / "front.png", 100)
+    config = _compare_config(tmp_path)
+    output_dir = tmp_path / "output"
+    monkeypatch.setattr("privacy_qc.cli.OpenCVFacePipeline", CLIFakePipeline)
+
+    def unexpected_network(*args, **kwargs):
+        raise AssertionError("Phase 3 scan attempted network access")
+
+    monkeypatch.setattr(socket, "socket", unexpected_network)
+    exit_code = main(
+        [
+            "scan",
+            str(FIXTURES / "hard_cut.nut"),
+            "--references",
+            str(references),
+            "--config",
+            str(config),
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+    output = json.loads(capsys.readouterr().out)
+
+    assert exit_code == 0
+    assert output["status"] == "PHASE3_SCAN_COMPLETE"
+    assert output["frame_integrity"]["status"] == "FRAME_INTEGRITY_COMPLETE"
+    assert output["phase3_processed_frames"] == output["frame_integrity"]["decoded_frames"] == 6
+    assert output["retained_candidate_count"] == 3
+    assert (output_dir / "phase3_report.json").is_file()
+    assert (output_dir / "phase3_faces.csv").is_file()
+    assert (output_dir / "screenshots" / "frame_000003_face_00.png").is_file()
+    rendered = json.dumps(output).upper()
+    assert "PASS" not in rendered
+    assert "VIDEO SAFE" not in rendered
 
 
 def test_incomplete_scan_has_nonzero_exit_and_no_safety_claim(capsys) -> None:

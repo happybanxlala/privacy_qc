@@ -15,6 +15,13 @@ identity:
   minimum_reference_laplacian_variance: 50.0
   comparison_top_k: 3
 
+phase3:
+  # Initial recall-first calibration values, not universal production thresholds.
+  detector_score_threshold: 0.5
+  candidate_metric: max_similarity
+  candidate_threshold: 0.3
+
 report:
   screenshots: true
-  contact_sheet: true
+  # Contact sheets remain outside Phase 3 and are not generated.
+  contact_sheet: false

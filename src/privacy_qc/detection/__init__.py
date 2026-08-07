@@ -1,4 +1,4 @@
-"""Static-image face-detection evidence used by Phase 2."""
+"""YuNet face-detection evidence shared by Phase 2 and Phase 3."""
 
 from privacy_qc.detection.faces import FaceDetection
 
