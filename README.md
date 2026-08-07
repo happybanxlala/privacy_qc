@@ -1,83 +1,102 @@
 # Python Privacy QC
 
 Python Privacy QC is a local-first command-line project whose eventual purpose is to
-surface video frames with reasonable evidence that a person designated for redaction
-may still be visually identifiable. It is an evidence-finding aid for human QC, not a
-system that proves a video is safe.
+surface evidence for human privacy review. It does not prove that a video has passed
+privacy QC.
 
-## Current status: Phase 0 — Project Foundation
+## Current status: Phase 1 — Frame Integrity Core
 
-This repository currently contains packaging, CLI, configuration, logging, testing,
-and licensing foundations only. **Phase 0: scanning is intentionally not implemented.**
+Phase 1 establishes that every frame actually emitted by the selected decoder enters
+the Phase 1 accounting path. A complete run reports `FRAME_INTEGRITY_COMPLETE`; any
+missing timing, decode/demux error, frame-processing error, unsupported stream layout,
+or zero-frame input reports `QC_INCOMPLETE`.
 
-The project principles are:
+This status guarantees frame-integrity coverage only. Phase 1 contains no face
+detection, recognition, identity matching, tracking, privacy classification, temporal
+leak detection, risk scoring, GUI, cloud service, or telemetry.
+
+The project principles remain:
 
 - Recall is prioritized over precision.
-- Fail closed: missing or unavailable analysis is never a clean result.
-- Local only, with no cloud service, telemetry, or automatic upload of user data.
-- Mac first, without unnecessary barriers to later portability.
-- CLI first; there is no GUI in this phase.
+- Missing coverage fails closed and cannot become a clean result.
+- Runtime processing is local only.
+- Mac first and CLI first.
 - Human review remains authoritative.
-
-The tool must surface suspicious evidence. It must not claim `PASS`, `SAFE`, or
-`VIDEO SAFE` when analysis is incomplete or unavailable.
 
 ## Development environment
 
-Python 3.9 or newer is required. On macOS:
+Development uses `uv` and Python 3.13. PyAV 18 requires Python 3.11 or newer, so the
+package metadata no longer claims Python 3.9 compatibility.
+
+The stock PyAV wheel is deliberately rejected because it bundles GPL codec libraries
+including x264 and x265. On macOS, bootstrap the reviewed source-built runtime:
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -e '.[dev]'
+scripts/bootstrap_macos.sh
 ```
 
-The editable install creates the `privacy-qc` console command inside `.venv/bin`.
+The script downloads the official FFmpeg 8.1.2 source, verifies SHA-256
+`464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c`,
+builds shared LGPLv2.1-or-later libraries with GPL, nonfree, external autodetection,
+and network protocols disabled, then builds PyAV 18.0.0 from its source distribution
+against those libraries. `uv.toml` prohibits binary PyAV packages.
+
+PyAV's build interface requires an absolute `--ffmpeg-dir` and does not expose a
+portable environment variable. The bootstrap therefore creates an uv environment and
+the project marks it unmanaged so later `uv run` commands cannot silently rebuild or
+replace the audited native artifact. Rerun the bootstrap after moving the checkout.
+
+Audit the installed native runtime at any time:
+
+```bash
+uv run python scripts/audit_video_runtime.py
+```
 
 ## CLI
 
-Display help:
+Run Phase 1 frame-integrity accounting:
 
 ```bash
-.venv/bin/privacy-qc --help
+uv run privacy-qc scan video.mov
 ```
 
-The future scan command is reserved as a fail-closed stub:
+The command writes a JSON manifest containing summary counters, failure evidence, and
+one `FrameRecord` per emitted frame. Exit code `0` means frame integrity is complete;
+exit code `2` means `QC_INCOMPLETE`. The legacy `--references` option remains accepted
+but is not opened or used in Phase 1.
+
+## Frame and coverage semantics
+
+- `frame_index` is the contiguous decoder-emission ordinal `0..N-1`, never a time.
+- `pts` and rational `time_base` are preserved from each decoded frame.
+- authoritative `presentation_time` is the exact rational product `pts × time_base`;
+  there is no `frame_index / fps` fallback.
+- CFR and VFR frames are decoded as presented without resampling, duplication, or
+  dropping.
+- `coverage = analysed_frames / decoded_frames` for non-empty inputs, where Phase 1
+  “analysed” means timing validation, hard-cut processing, and record finalization.
+- numeric coverage alone never decides status. Any failure or zero decoded frames is
+  `QC_INCOMPLETE`.
+- `shot_id` begins at zero, is non-decreasing, and increments on an obvious hard cut;
+  the cut frame starts the new shot.
+
+Stream selection supports exactly one non-attached-picture video stream. Inputs with no
+usable video stream or multiple regular video streams fail closed rather than being
+guessed. Metadata frame counts, duration, and nominal frame rate are never proof of
+decoded coverage.
+
+## Deterministic fixtures and validation
+
+Fixture sources and regeneration details are in
+[`fixtures/phase1/README.md`](fixtures/phase1/README.md).
 
 ```bash
-.venv/bin/privacy-qc scan video.mp4 --references references/
+uv run python scripts/generate_phase1_fixtures.py
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
 ```
 
-In Phase 0 it prints `SCAN NOT IMPLEMENTED` to standard error and exits with status
-code `2`. It does not open the video or references, contact a network service, create a
-report, or imply a successful QC result.
-
-## Configuration
-
-[`config.yaml`](config.yaml) contains the Phase 0 configuration shape. The loader uses
-safe YAML parsing and validates the complete structure without downloading or
-initializing any models.
-
-## Quality checks
-
-```bash
-.venv/bin/pytest
-.venv/bin/ruff check .
-.venv/bin/ruff format --check .
-```
-
-## Project structure
-
-```text
-config.yaml                 Default Phase 0 configuration
-docs/                       Charter and dependency licensing manifest
-fixtures/                   Reserved for future local test fixtures
-scripts/                    Reserved for future developer scripts
-src/privacy_qc/             Installable Python package and domain namespaces
-tests/                      Phase 0 automated tests
-```
-
-Directories under `src/privacy_qc/` for video, identity, detection, temporal,
-tracking, privacy, scoring, and reporting are namespace placeholders only. They do not
-contain Phase 1+ implementations.
-
+See [`docs/00_project_charter.md`](docs/00_project_charter.md) for the authoritative
+invariants and [`docs/licenses.md`](docs/licenses.md) for the dependency and binary
+licensing audit.

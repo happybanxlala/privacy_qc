@@ -1,1 +1,1 @@
-"""Reserved detection-domain namespace; no detection is implemented in Phase 0."""
+"""Reserved detection-domain namespace; no object detection is implemented in Phase 1."""

@@ -1,4 +1,4 @@
-"""Strict, local-only loading for the Phase 0 YAML configuration."""
+"""Strict, local-only loading for the project YAML configuration."""
 
 from __future__ import annotations
 

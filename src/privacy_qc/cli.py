@@ -1,16 +1,16 @@
-"""Command-line entry point for the Phase 0 project foundation."""
+"""Command-line entry point for Phase 1 frame-integrity scanning."""
 
 from __future__ import annotations
 
 import argparse
-import sys
+import json
 from collections.abc import Sequence
 
 from privacy_qc import __version__
 from privacy_qc.logging import configure_logging
+from privacy_qc.video import ScanStatus, scan_video
 
-SCAN_NOT_IMPLEMENTED = "SCAN NOT IMPLEMENTED"
-SCAN_NOT_IMPLEMENTED_EXIT_CODE = 2
+QC_INCOMPLETE_EXIT_CODE = 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,8 +18,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="privacy-qc",
         description=(
-            "Local-first foundation for surfacing possible privacy-redaction misses. "
-            "Scanning is not implemented in Phase 0."
+            "Local-only Phase 1 frame-integrity accounting. This does not perform privacy analysis."
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -32,13 +31,12 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     scan_parser = subparsers.add_parser(
         "scan",
-        help="reserved Phase 0 command; always reports that scanning is unavailable",
+        help="decode and account for every emitted video frame",
     )
-    scan_parser.add_argument("video", help="future video input path (not opened in Phase 0)")
+    scan_parser.add_argument("video", help="local video input path")
     scan_parser.add_argument(
         "--references",
-        required=True,
-        help="future reference directory (not opened in Phase 0)",
+        help="reserved for a future phase; accepted but not opened or used",
     )
     return parser
 
@@ -49,13 +47,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(verbose=args.verbose)
 
     if args.command == "scan":
-        print(
-            f"{SCAN_NOT_IMPLEMENTED}: Phase 0 performs no QC analysis.",
-            file=sys.stderr,
-        )
-        return SCAN_NOT_IMPLEMENTED_EXIT_CODE
+        manifest = scan_video(args.video)
+        print(json.dumps(manifest.as_dict(), indent=2, sort_keys=True))
+        if manifest.status is ScanStatus.FRAME_INTEGRITY_COMPLETE:
+            return 0
+        return QC_INCOMPLETE_EXIT_CODE
 
-    return SCAN_NOT_IMPLEMENTED_EXIT_CODE
+    return QC_INCOMPLETE_EXIT_CODE
 
 
 if __name__ == "__main__":

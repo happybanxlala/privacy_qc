@@ -1,1 +1,1 @@
-"""Reserved reporting-domain namespace; no reporting is implemented in Phase 0."""
+"""Reserved reporting-domain namespace; no QC report is implemented in Phase 1."""

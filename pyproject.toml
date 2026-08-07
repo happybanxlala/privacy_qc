@@ -7,12 +7,13 @@ name = "privacy-qc"
 version = "0.1.0"
 description = "Local-first foundation for surfacing possible privacy-redaction misses."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
+    "av==18.0.0",
     "PyYAML>=6.0.2,<7",
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "pytest>=8.3,<9",
     "ruff>=0.9,<1",
@@ -30,8 +31,10 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py311"
+
+[tool.uv]
+managed = false
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
-

@@ -4,12 +4,14 @@ This is the canonical licensing manifest for Python Privacy QC. Dependency chang
 must update this document. Version entries are project constraints until a lock file
 or release manifest records an exact resolved environment.
 
-## Phase 0 components
+## Approved components through Phase 1
 
 | Component | Version | Code license | Model license | Model source | Commercial-use status | Notes / implications |
 | --- | --- | --- | --- | --- | --- | --- |
 | setuptools | `>=68` (build only) | MIT | N/A | N/A | Permissive | Packaging backend; not a runtime dependency. |
-| PyYAML | `>=6.0.2,<7` | MIT | N/A | N/A | Permissive | Only runtime dependency; configuration is parsed locally with `safe_load`. |
+| PyAV | `==18.0.0` | BSD-3-Clause | N/A | N/A | Permissive code; linked-library terms apply separately | Direct runtime dependency, built from the official source distribution rather than installed from a PyPI wheel. Requires Python >=3.11. |
+| FFmpeg libraries | `8.1.2` | LGPL-2.1-or-later for the selected build | N/A | N/A | Approved LGPL configuration | Locally source-built shared libraries used by PyAV. GPL, nonfree, network, and external autodetection are disabled. See the binary audit below. |
+| PyYAML | `>=6.0.2,<7` | MIT | N/A | N/A | Permissive | Configuration is parsed locally with `safe_load`. |
 | pytest | `>=8.3,<9` (development only) | MIT | N/A | N/A | Permissive | Test runner; excluded from runtime installation. |
 | Ruff | `>=0.9,<1` (development only) | MIT | N/A | N/A | Permissive | Linter and formatter; excluded from runtime installation. |
 
@@ -19,33 +21,82 @@ merely through a transitive path. A future environment lock or release artifact 
 capture and review its own exact resolution rather than relying on the observation
 below.
 
-### Observed Phase 0 validation environment
+### Observed Phase 1 validation environment
 
-The initial macOS/Python 3.9 validation environment resolved the following packages.
-This table records what was actually reviewed during Phase 0; it is not a lock file.
+The Intel macOS/Python 3.13.14 validation environment resolved the following packages.
+This table records the environment reviewed during Phase 1; `uv.lock` is the canonical
+Python resolution.
 
 | Component | Resolved version | Relationship | Code license | Commercial-use status | Notes / implications |
 | --- | --- | --- | --- | --- | --- |
 | PyYAML | 6.0.3 | Direct runtime | MIT | Permissive | No dependencies. |
+| PyAV | 18.0.0 | Direct runtime | BSD-3-Clause | Permissive code | Official sdist SHA-256 `4ef7e72c3d3a872584a1215173b16e0226811037f40dcdbf75992631098df1ba`; source-built against the reviewed FFmpeg libraries below. |
+| FFmpeg | 8.1.2 | Native runtime libraries linked by PyAV | LGPL-2.1-or-later | Approved LGPL configuration | Official source tarball SHA-256 `464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c`. |
 | pytest | 8.4.2 | Direct development | MIT | Permissive | Test environment only. |
 | Ruff | 0.16.2 | Direct development | MIT | Permissive | Development tool only. |
-| exceptiongroup | 1.3.1 | pytest transitive on Python 3.9 | MIT; bundled standard-library portions carry PSF-2.0 notice | Permissive | Development test environment only. |
-| iniconfig | 2.1.0 | pytest transitive | MIT | Permissive | Development test environment only. |
+| iniconfig | 2.3.0 | pytest transitive | MIT | Permissive | Development test environment only. |
 | packaging | 26.3 | pytest transitive | Apache-2.0 OR BSD-2-Clause | Permissive | Development test environment only. |
 | pluggy | 1.6.0 | pytest transitive | MIT | Permissive | Development test environment only. |
 | Pygments | 2.20.0 | pytest transitive | BSD-2-Clause | Permissive | Development test environment only. |
-| tomli | 2.4.1 | pytest transitive on Python 3.9 | MIT | Permissive | Development test environment only. |
-| typing_extensions | 4.16.0 | exceptiongroup transitive | PSF-2.0 | Permissive | Development test environment only. |
+| Cython | 3.2.9 | PyAV isolated build dependency | Apache-2.0 | Permissive | Build-time only; PyAV declares `>=3.1.0,<4`. |
+| setuptools | 83.0.0 | PyAV isolated build dependency | MIT | Permissive | Build-time resolution; PyAV declares `>=77.0`. |
 
-pip 26.0.1 (MIT) was used as environment installation tooling; it is not declared as
-a project dependency. The virtual environment's bootstrap setuptools distribution is
-also not a project dependency: PEP 517 creates an isolated build environment satisfying
-the separately declared `setuptools>=68` build requirement.
+uv 0.12.2 (Apache-2.0 OR MIT) created the Python 3.13.14 environment and resolved the
+committed `uv.lock`; it is installation tooling rather than a runtime dependency.
 
-No model, model weight, dataset, pretrained asset, AI runtime, computer-vision runtime,
-telemetry client, remote logger, or cloud SDK is installed in Phase 0.
+### PyAV and FFmpeg binary audit
 
-## Future roadmap components — NOT INSTALLED IN PHASE 0
+PyAV's BSD-3-Clause code license and the license of libraries it loads are separate.
+The selected artifact is built from `av-18.0.0.tar.gz`; the PyPI macOS Intel wheel is
+not approved. Direct inspection of that rejected wheel showed bundled `.dylibs`
+including `libx264.165.dylib` and `libx265.216.dylib`, even though its FFmpeg metadata
+reported LGPLv3 and omitted `--enable-gpl`. FFmpeg's own compliance guidance identifies
+x264 as a GPL library, so the wheel does not meet this project's permissive/LGPL-first
+binary policy.
+
+The adopted artifact links dynamically to libraries produced by
+`scripts/build_lgpl_ffmpeg.sh`. PyAV reports the exact configuration:
+
+```text
+--prefix=<checkout>/.local/ffmpeg-8.1.2
+--disable-static --enable-shared --disable-programs --disable-doc --disable-debug
+--disable-autodetect --disable-network --disable-gpl --disable-nonfree
+--disable-x86asm --enable-pic
+```
+
+There is no `--enable-gpl`, `--enable-nonfree`, or `--enable-version3`. Each loaded
+library reports `LGPL version 2.1 or later`. With external autodetection disabled, the
+build contains no bundled or linked x264, x265, or other optional external codec
+library. `otool -L` confirms that PyAV's extension loads the project-local shared
+libraries rather than an unrelated system/Homebrew FFmpeg. The FFmpeg libraries link
+only to each other, macOS `libSystem`, and the system CoreFoundation, CoreVideo, and
+CoreMedia frameworks; there are no optional third-party codec dylibs:
+
+| Library | Runtime version |
+| --- | --- |
+| libavcodec | 62.28.102 |
+| libavdevice | 62.3.102 |
+| libavfilter | 11.14.102 |
+| libavformat | 62.12.102 |
+| libavutil | 60.26.102 |
+| libswresample | 6.3.102 |
+| libswscale | 9.5.102 |
+
+The FFmpeg source build works on the observed Intel macOS host with Apple Clang 17.
+`--disable-x86asm` avoids an undeclared NASM dependency at a performance cost, without
+affecting frame-accounting correctness. PyAV publishes a macOS 11+ x86-64 ABI3 wheel,
+but that wheel is intentionally not used. The same source path is intended for Apple
+Silicon and must be audited on that target before distributing a binary.
+
+No FFmpeg or PyAV binary is redistributed by this source repository. A future binary
+distribution must provide the exact corresponding FFmpeg source and notices and comply
+with LGPL relinking and reverse-engineering requirements. Codec patent obligations are
+jurisdiction- and use-dependent and are not resolved by the software license review.
+
+No model, model weight, dataset, pretrained asset, AI runtime, face/computer-vision
+runtime, telemetry client, remote logger, or cloud SDK is installed in Phase 1.
+
+## Future roadmap components — NOT INSTALLED IN PHASE 1
 
 The following names are roadmap context only. They are not dependencies, integrations,
 or approved selections. Licensing must be verified from the exact source, artifact,
@@ -53,7 +104,6 @@ version, and build configuration before introduction.
 
 | Component | Version | Code license | Model license | Model source | Commercial-use status | Notes / implications |
 | --- | --- | --- | --- | --- | --- | --- |
-| PyAV + FFmpeg | Not installed | TBD — verify before introduction | N/A | N/A | TBD | Verify PyAV and the exact FFmpeg build; roadmap anticipates an LGPL-compatible FFmpeg configuration. |
 | OpenCV | Not installed | TBD — verify before introduction | N/A | N/A | TBD | Candidate only. |
 | YuNet | Not installed | TBD — verify before introduction | TBD — verify before introduction | TBD — verify before introduction | TBD | Candidate model only. |
 | SFace | Not installed | TBD — verify before introduction | TBD — verify before introduction | TBD — verify before introduction | TBD | Candidate model only. |
