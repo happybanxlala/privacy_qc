@@ -1,0 +1,11 @@
+scan:
+  mode: production
+
+models:
+  face_detector: yunet
+  face_recognizer: sface
+
+report:
+  screenshots: true
+  contact_sheet: true
+
