@@ -11,6 +11,7 @@ import numpy as np
 
 from privacy_qc.cli import QC_INCOMPLETE_EXIT_CODE, main
 from privacy_qc.detection import FaceDetection
+from privacy_qc.reporting import Phase4ReportError
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "phase1"
 
@@ -97,6 +98,10 @@ phase3:
   detector_score_threshold: 0.5
   candidate_metric: max_similarity
   candidate_threshold: 0.3
+phase4:
+  window_radius_frames: 5
+  max_short_event_frames: 5
+  identity_spike_delta: 0.15
 report:
   screenshots: true
   contact_sheet: true
@@ -216,7 +221,7 @@ def test_compare_candidate_no_face_is_explicitly_unscorable(
     assert output["candidates"][0]["validation"]["reason"] == "NO_FACE"
 
 
-def test_scan_with_references_runs_phase3_and_writes_evidence(
+def test_scan_with_references_runs_phase4_and_preserves_phase3_evidence(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     references = tmp_path / "references"
@@ -227,7 +232,7 @@ def test_scan_with_references_runs_phase3_and_writes_evidence(
     monkeypatch.setattr("privacy_qc.cli.OpenCVFacePipeline", CLIFakePipeline)
 
     def unexpected_network(*args, **kwargs):
-        raise AssertionError("Phase 3 scan attempted network access")
+        raise AssertionError("Phase 3/4 scan attempted network access")
 
     monkeypatch.setattr(socket, "socket", unexpected_network)
     exit_code = main(
@@ -245,16 +250,57 @@ def test_scan_with_references_runs_phase3_and_writes_evidence(
     output = json.loads(capsys.readouterr().out)
 
     assert exit_code == 0
-    assert output["status"] == "PHASE3_SCAN_COMPLETE"
-    assert output["frame_integrity"]["status"] == "FRAME_INTEGRITY_COMPLETE"
-    assert output["phase3_processed_frames"] == output["frame_integrity"]["decoded_frames"] == 6
-    assert output["retained_candidate_count"] == 3
+    assert output["status"] == "PHASE4_TEMPORAL_COMPLETE"
+    assert output["upstream"]["phase1_status"] == "FRAME_INTEGRITY_COMPLETE"
+    assert output["upstream"]["phase3_status"] == "PHASE3_SCAN_COMPLETE"
+    assert output["processed_frames"] == 6
+    assert output["event_count"] == 0
     assert (output_dir / "phase3_report.json").is_file()
     assert (output_dir / "phase3_faces.csv").is_file()
+    assert (output_dir / "phase4_report.json").is_file()
+    assert (output_dir / "phase4_events.csv").is_file()
     assert (output_dir / "screenshots" / "frame_000003_face_00.png").is_file()
+    phase3 = json.loads((output_dir / "phase3_report.json").read_text(encoding="utf-8"))
+    assert phase3["retained_candidate_count"] == 3
     rendered = json.dumps(output).upper()
     assert "PASS" not in rendered
     assert "VIDEO SAFE" not in rendered
+
+
+def test_phase4_required_output_failure_returns_qc_incomplete(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    references = tmp_path / "references"
+    references.mkdir()
+    _write_image(references / "front.png", 100)
+    config = _compare_config(tmp_path)
+    output_dir = tmp_path / "output"
+    monkeypatch.setattr("privacy_qc.cli.OpenCVFacePipeline", CLIFakePipeline)
+    monkeypatch.setattr(
+        "privacy_qc.cli.write_phase4_report",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            Phase4ReportError("Required contact-sheet generation failed")
+        ),
+    )
+
+    exit_code = main(
+        [
+            "scan",
+            str(FIXTURES / "hard_cut.nut"),
+            "--references",
+            str(references),
+            "--config",
+            str(config),
+            "--output-dir",
+            str(output_dir),
+        ]
+    )
+    output = json.loads(capsys.readouterr().out)
+
+    assert exit_code == QC_INCOMPLETE_EXIT_CODE
+    assert output["status"] == "QC_INCOMPLETE"
+    assert "contact-sheet" in output["error"]
+    assert (output_dir / "phase3_report.json").is_file()
 
 
 def test_incomplete_scan_has_nonzero_exit_and_no_safety_claim(capsys) -> None:

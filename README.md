@@ -4,7 +4,7 @@ Python Privacy QC is a local-first command-line project whose eventual purpose i
 surface evidence for human privacy review. It does not prove that a video has passed
 privacy QC.
 
-## Current status: Phase 3 — Full-Frame Leak Scanner MVP
+## Current status: Phase 4 — Temporal Single-Frame Detection MVP v0.2
 
 Phase 3 connects the Phase 2 `IdentityProfile` and YuNet/SFace evidence engine to the
 Phase 1 sequential PyAV accounting pipeline. Every decoder-emitted frame enters the
@@ -13,9 +13,16 @@ Every detected face is compared independently, including multi-face frames. Full
 per-reference, max, top-K, and centroid cosine-similarity evidence remains available
 even below the configured candidate-retention threshold.
 
-The output is candidate evidence for human review, not identity truth or a privacy
-verdict. Zero retained candidates means only that this scan retained none under its
-current calibration. It does not establish absence or safety.
+Phase 4 reasons over the complete ordered Phase 3 observations. It surfaces short,
+same-shot, bilaterally surrounded identity-evidence anomalies, aggregates contiguous
+members into one event, and renders an auditable contact sheet. It performs no second
+face inference and does not use `retained_candidates` as its sole input. Evidence below
+the Phase 3 retention threshold remains eligible when it has sufficient relative
+temporal contrast.
+
+The output is evidence for human review, not identity truth or a privacy verdict. Zero
+retained candidates or zero temporal events establishes neither target absence nor
+successful privacy QC.
 
 The Phase 1 frame-integrity core remains the authoritative frame path. It establishes that every frame
 emitted by the selected decoder enters the Phase 1 accounting path. A complete run
@@ -90,7 +97,7 @@ The command writes a JSON manifest containing summary counters, failure evidence
 one `FrameRecord` per emitted frame. Exit code `0` means frame integrity is complete;
 exit code `2` means `QC_INCOMPLETE`.
 
-Run the Phase 3 full-frame evidence scan:
+Run the Phase 3 full-frame evidence scan followed by Phase 4 temporal reasoning:
 
 ```bash
 uv run privacy-qc scan video.mov \
@@ -99,12 +106,18 @@ uv run privacy-qc scan video.mov \
   --output-dir privacy_qc_output/
 ```
 
-Supplying `--references` activates Phase 3. It writes canonical rich JSON, a
-one-row-per-detected-face CSV, and deterministic candidate screenshots when enabled.
-`PHASE3_SCAN_COMPLETE` means the Phase 1 and Phase 3 processing paths completed; it is
-not `PASS`, `SAFE`, identity confirmation, or a no-leak conclusion. Any required
-detector, embedding, comparison, accounting, screenshot, or report failure returns
-`QC_INCOMPLETE` and a nonzero exit.
+Supplying `--references` activates Phase 3 and Phase 4. Phase 3 still writes
+`phase3_report.json`, `phase3_faces.csv`, and deterministic candidate screenshots.
+Phase 4 adds `phase4_report.json`, a one-row-per-aggregated-event
+`phase4_events.csv`, and `events/event_NNNN/contact_sheet.png`. A contact sheet uses the
+configured ±frame window, is truncated at shot/video edges, and never contains a frame
+from another `shot_id`.
+
+`PHASE4_TEMPORAL_COMPLETE` means the upstream evidence, temporal processing, and
+required artifacts completed. `FRAME_INTEGRITY_COMPLETE`, `PHASE3_SCAN_COMPLETE`, and
+`PHASE4_TEMPORAL_COMPLETE` are processing statuses only. Any required detector,
+embedding, comparison, accounting, screenshot, temporal, contact-sheet, or report
+failure returns `QC_INCOMPLETE` and a nonzero exit.
 
 Build one Reference Gallery and compare a directory of static validation images:
 
@@ -175,12 +188,14 @@ decoded coverage.
 Fixture sources and regeneration details are in
 [`fixtures/phase1/README.md`](fixtures/phase1/README.md) and
 [`fixtures/phase2/README.md`](fixtures/phase2/README.md), plus the Phase 3 Golden
-fixture in [`fixtures/phase3/README.md`](fixtures/phase3/README.md).
+fixture in [`fixtures/phase3/README.md`](fixtures/phase3/README.md), and the Phase 4
+Golden Set in [`fixtures/phase4/README.md`](fixtures/phase4/README.md).
 
 ```bash
 uv run python scripts/generate_phase1_fixtures.py
 uv run python scripts/generate_phase2_fixtures.py
 uv run python scripts/generate_phase3_fixtures.py
+uv run python scripts/generate_phase4_fixtures.py
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
@@ -190,13 +205,12 @@ See [`docs/00_project_charter.md`](docs/00_project_charter.md) for the authorita
 invariants and [`docs/licenses.md`](docs/licenses.md) for the dependency and binary
 licensing audit.
 
-## Phase 3 limitations
+## Phase 4 limitations
 
-Face performance varies with pose, illumination, occlusion, image quality, and face
-size. A high similarity does not establish identity, and a low or unavailable
-similarity does not establish absence. Detector and candidate thresholds are initial
-recall-first calibration values, not universal constants. Human review remains
-authoritative. Phase 3 has no temporal analysis/windows, event aggregation, tracking,
-person detection, Head ROI Rescue, blur/mosaic or visibility classification, risk
-scoring, evidence fusion, privacy verdict, GUI, cloud service, or telemetry. Those
-Phase 4+ concerns are not implemented.
+Face performance varies with wide shots, face size, severe pose, illumination,
+occlusion, and detector/embedding misses. A high similarity does not establish
+identity, and a low or unavailable similarity does not establish absence. Phase 4 has
+no tracking or person continuity and cannot bridge face-evidence gaps. It does not
+classify blur, mosaic, redaction, visibility, or the meaning of image sharpness. It has
+no person detector, Head ROI Rescue, risk scoring, evidence fusion, production privacy
+verdict, GUI, cloud service, or telemetry. Human review remains authoritative.

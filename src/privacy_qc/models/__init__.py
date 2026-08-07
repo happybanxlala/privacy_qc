@@ -1,4 +1,4 @@
-"""Reviewed local YuNet/SFace runtime shared by Phase 2 and Phase 3."""
+"""Reviewed local YuNet/SFace runtime shared through Phase 4."""
 
 from privacy_qc.models.face_runtime import (
     FaceAlignmentError,

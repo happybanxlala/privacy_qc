@@ -25,6 +25,10 @@ phase3:
   detector_score_threshold: 0.5
   candidate_metric: max_similarity
   candidate_threshold: 0.3
+phase4:
+  window_radius_frames: 5
+  max_short_event_frames: 5
+  identity_spike_delta: 0.15
 report:
   screenshots: true
   contact_sheet: true
@@ -45,6 +49,9 @@ def test_load_valid_configuration(tmp_path: Path) -> None:
     assert config.phase3.detector_score_threshold == 0.5
     assert config.phase3.candidate_metric == "max_similarity"
     assert config.phase3.candidate_threshold == 0.3
+    assert config.phase4.window_radius_frames == 5
+    assert config.phase4.max_short_event_frames == 5
+    assert config.phase4.identity_spike_delta == 0.15
     assert config.report.contact_sheet is True
 
 
@@ -78,6 +85,9 @@ def test_invalid_structure_has_clear_error(tmp_path: Path) -> None:
         ("detector_score_threshold: 0.5", "detector_score_threshold: 1.1", "between"),
         ("candidate_threshold: 0.3", "candidate_threshold: -1.1", "between"),
         ("candidate_metric: max_similarity", "candidate_metric: centroid", "max_similarity"),
+        ("window_radius_frames: 5", "window_radius_frames: 0", "between"),
+        ("max_short_event_frames: 5", "max_short_event_frames: true", "integer"),
+        ("identity_spike_delta: 0.15", "identity_spike_delta: 2.1", "between"),
         (
             "minimum_reference_laplacian_variance: 50.0",
             "minimum_reference_laplacian_variance: -1",
@@ -103,4 +113,16 @@ def test_non_finite_threshold_fails_explicitly(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ConfigError, match="finite"):
+        load_config(path)
+
+
+@pytest.mark.parametrize("value", [".nan", ".inf", "false", "0.0"])
+def test_invalid_phase4_delta_fails_explicitly(tmp_path: Path, value: str) -> None:
+    path = tmp_path / "invalid.yaml"
+    path.write_text(
+        VALID_CONFIG.replace("identity_spike_delta: 0.15", f"identity_spike_delta: {value}"),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigError):
         load_config(path)

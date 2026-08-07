@@ -45,6 +45,13 @@ class Phase3Config:
 
 
 @dataclass(frozen=True)
+class Phase4Config:
+    window_radius_frames: int
+    max_short_event_frames: int
+    identity_spike_delta: float
+
+
+@dataclass(frozen=True)
 class ReportConfig:
     screenshots: bool
     contact_sheet: bool
@@ -56,6 +63,7 @@ class AppConfig:
     models: ModelsConfig
     identity: IdentityConfig
     phase3: Phase3Config
+    phase4: Phase4Config
     report: ReportConfig
 
 
@@ -94,10 +102,23 @@ def _boolean(mapping: Mapping[str, Any], key: str, location: str) -> bool:
     return value
 
 
-def _integer(mapping: Mapping[str, Any], key: str, location: str, *, minimum: int) -> int:
+def _integer(
+    mapping: Mapping[str, Any],
+    key: str,
+    location: str,
+    *,
+    minimum: int,
+    maximum: int | None = None,
+) -> int:
     value = mapping[key]
-    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
-        raise ConfigError(f"{location}.{key} must be an integer >= {minimum}")
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or value < minimum
+        or (maximum is not None and value > maximum)
+    ):
+        range_text = f"between {minimum} and {maximum}" if maximum is not None else f">= {minimum}"
+        raise ConfigError(f"{location}.{key} must be an integer {range_text}")
     return value
 
 
@@ -143,12 +164,17 @@ def load_config(path: str | Path) -> AppConfig:
         raise ConfigError(f"Malformed YAML in configuration file {config_path}: {exc}") from exc
 
     root = _mapping(loaded, "configuration root")
-    _exact_keys(root, {"scan", "models", "identity", "phase3", "report"}, "configuration root")
+    _exact_keys(
+        root,
+        {"scan", "models", "identity", "phase3", "phase4", "report"},
+        "configuration root",
+    )
 
     scan = _mapping(root["scan"], "scan")
     models = _mapping(root["models"], "models")
     identity = _mapping(root["identity"], "identity")
     phase3 = _mapping(root["phase3"], "phase3")
+    phase4 = _mapping(root["phase4"], "phase4")
     report = _mapping(root["report"], "report")
     _exact_keys(scan, {"mode"}, "scan")
     _exact_keys(
@@ -177,6 +203,11 @@ def load_config(path: str | Path) -> AppConfig:
         phase3,
         {"detector_score_threshold", "candidate_metric", "candidate_threshold"},
         "phase3",
+    )
+    _exact_keys(
+        phase4,
+        {"window_radius_frames", "max_short_event_frames", "identity_spike_delta"},
+        "phase4",
     )
     _exact_keys(report, {"screenshots", "contact_sheet"}, "report")
 
@@ -222,6 +253,29 @@ def load_config(path: str | Path) -> AppConfig:
                 "phase3",
                 minimum=-1.0,
                 maximum=1.0,
+            ),
+        ),
+        phase4=Phase4Config(
+            window_radius_frames=_integer(
+                phase4,
+                "window_radius_frames",
+                "phase4",
+                minimum=1,
+                maximum=120,
+            ),
+            max_short_event_frames=_integer(
+                phase4,
+                "max_short_event_frames",
+                "phase4",
+                minimum=1,
+                maximum=120,
+            ),
+            identity_spike_delta=_number(
+                phase4,
+                "identity_spike_delta",
+                "phase4",
+                minimum=0.001,
+                maximum=2.0,
             ),
         ),
         report=ReportConfig(

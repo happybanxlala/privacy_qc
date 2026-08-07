@@ -21,7 +21,12 @@ phase3:
   candidate_metric: max_similarity
   candidate_threshold: 0.3
 
+phase4:
+  # Provisional recall-first temporal evidence calibration, not biometric truth.
+  window_radius_frames: 5
+  max_short_event_frames: 5
+  identity_spike_delta: 0.15
+
 report:
   screenshots: true
-  # Contact sheets remain outside Phase 3 and are not generated.
-  contact_sheet: false
+  contact_sheet: true

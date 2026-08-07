@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "privacy-qc"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first foundation for surfacing possible privacy-redaction misses."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -4,7 +4,7 @@ This is the canonical licensing manifest for Python Privacy QC. Dependency chang
 must update this document. Version entries are project constraints until a lock file
 or release manifest records an exact resolved environment.
 
-## Approved components through Phase 3
+## Approved components through Phase 4
 
 | Component | Version | Code license | Model license | Model source | Commercial-use status | Notes / implications |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -147,6 +147,22 @@ as Phase 1. No new source image, external dataset, model artifact, codec library
 license entered the project. Full regeneration and provenance details are in
 `fixtures/phase3/README.md`.
 
+### Phase 4 runtime and fixture review
+
+Phase 4 adds no Python dependency, transitive dependency, native binary, model,
+dataset, codec, or network service. Temporal calculations and JSON/CSV serialization
+use the Python standard library. Contact sheets use the already reviewed PyAV decoder,
+NumPy arrays, and OpenCV PNG encoder. The rendering read performs no face or identity
+inference and validates authoritative frame index, PTS, time base, presentation time,
+and dimensions against Phase 1 evidence.
+
+`fixtures/phase4/clear_frames_2.nut`, `clear_frames_3.nut`,
+`clear_frames_5.nut`, and `hard_cut_clear_at_100.nut` are deterministic mechanical
+derivatives of the project-owned fictional Phase 2 portrait. They use the reviewed
+local LGPL-only FFV1/NUT encoder path. No external media, source image, training data,
+model, or new licence entered the project. Exact construction and regeneration details
+are in `fixtures/phase4/README.md`.
+
 ### PyAV and FFmpeg binary audit
 
 PyAV's BSD-3-Clause code license and the license of libraries it loads are separate.
@@ -197,9 +213,9 @@ with LGPL relinking and reverse-engineering requirements. Codec patent obligatio
 jurisdiction- and use-dependent and are not resolved by the software license review.
 
 No model binary is committed. No dataset, telemetry client, remote logger, or cloud SDK
-is installed. Phase 3 operational inference remains local.
+is installed. Phase 4 operational processing remains local.
 
-## Future roadmap components — NOT INSTALLED THROUGH PHASE 3
+## Future roadmap components — NOT INSTALLED THROUGH PHASE 4
 
 The following names are roadmap context only. They are not dependencies, integrations,
 or approved selections. Licensing must be verified from the exact source, artifact,

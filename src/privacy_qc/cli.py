@@ -17,8 +17,14 @@ from privacy_qc.identity import (
 from privacy_qc.identity.gallery import ordered_directory_entries
 from privacy_qc.logging import configure_logging
 from privacy_qc.models import FaceModelError, OpenCVFacePipeline
-from privacy_qc.phase3 import Phase3Status, scan_full_frame_identity
-from privacy_qc.reporting import Phase3ReportError, write_phase3_report
+from privacy_qc.phase3 import scan_full_frame_identity
+from privacy_qc.reporting import (
+    Phase3ReportError,
+    Phase4ReportError,
+    write_phase3_report,
+    write_phase4_report,
+)
+from privacy_qc.temporal import Phase4Status, analyze_temporal_evidence
 from privacy_qc.video import ScanStatus, scan_video
 
 QC_INCOMPLETE_EXIT_CODE = 2
@@ -49,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument("video", help="local video input path")
     scan_parser.add_argument(
         "--references",
-        help="validated Reference Gallery; activates Phase 3 full-frame scanning",
+        help="validated Reference Gallery; activates Phase 3 and Phase 4 evidence processing",
     )
     scan_parser.add_argument(
         "--config",
@@ -59,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument(
         "--output-dir",
         default="privacy_qc_output",
-        help="Phase 3 JSON, CSV, and screenshot output directory",
+        help="Phase 3/4 reports, screenshots, and event contact-sheet output directory",
     )
     compare_parser = subparsers.add_parser(
         "compare",
@@ -87,7 +93,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "scan":
         if args.references:
-            return _run_phase3_scan(args)
+            return _run_phase4_scan(args)
         manifest = scan_video(args.video)
         print(json.dumps(manifest.as_dict(), indent=2, sort_keys=True))
         if manifest.status is ScanStatus.FRAME_INTEGRITY_COMPLETE:
@@ -100,12 +106,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     return QC_INCOMPLETE_EXIT_CODE
 
 
-def _run_phase3_scan(args: argparse.Namespace) -> int:
-    """Build the target profile and scan the authoritative Phase 1 frame sequence."""
+def _run_phase4_scan(args: argparse.Namespace) -> int:
+    """Run Phase 3 once, then reason over its complete authoritative evidence."""
     try:
         config = load_config(args.config)
         if config.models.face_detector != "yunet" or config.models.face_recognizer != "sface":
-            raise ConfigError("Phase 3 supports only the reviewed yunet/sface model pair")
+            raise ConfigError("Phase 3/4 supports only the reviewed yunet/sface model pair")
         gallery_pipeline = OpenCVFacePipeline(
             config.models.yunet_path,
             config.models.sface_path,
@@ -147,15 +153,47 @@ def _run_phase3_scan(args: argparse.Namespace) -> int:
         return COMPARE_SETUP_ERROR_EXIT_CODE
 
     try:
-        artifacts = write_phase3_report(result, output_directory)
+        phase3_artifacts = write_phase3_report(result, output_directory)
     except Phase3ReportError as exc:
-        _print_phase3_error(str(exc), preliminary_status=result.status.value)
+        _print_phase4_error(str(exc), preliminary_phase3_status=result.status.value)
         return QC_INCOMPLETE_EXIT_CODE
 
-    print(json.dumps(result.as_dict(artifacts=artifacts.as_dict()), indent=2, sort_keys=True))
-    if result.status is Phase3Status.PHASE3_SCAN_COMPLETE:
-        return 0
-    return QC_INCOMPLETE_EXIT_CODE
+    temporal = analyze_temporal_evidence(
+        result,
+        window_radius_frames=config.phase4.window_radius_frames,
+        max_short_event_frames=config.phase4.max_short_event_frames,
+        identity_spike_delta=config.phase4.identity_spike_delta,
+    )
+    if temporal.status is not Phase4Status.PHASE4_TEMPORAL_COMPLETE:
+        output = temporal.as_dict(artifacts={"phase3": str(phase3_artifacts.json_path)})
+        print(json.dumps(output, indent=2, sort_keys=True, allow_nan=False))
+        return QC_INCOMPLETE_EXIT_CODE
+    if temporal.events and not config.report.contact_sheet:
+        _print_phase4_error(
+            "Phase 4 contact sheets are required for surfaced events but are disabled",
+            preliminary_phase3_status=result.status.value,
+            preliminary_phase4_status=temporal.status.value,
+        )
+        return QC_INCOMPLETE_EXIT_CODE
+    try:
+        phase4_artifacts = write_phase4_report(temporal, output_directory)
+    except Phase4ReportError as exc:
+        _print_phase4_error(
+            str(exc),
+            preliminary_phase3_status=result.status.value,
+            preliminary_phase4_status=temporal.status.value,
+        )
+        return QC_INCOMPLETE_EXIT_CODE
+
+    print(
+        json.dumps(
+            temporal.as_dict(artifacts=phase4_artifacts.as_dict()),
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+    )
+    return 0
 
 
 def _run_compare(args: argparse.Namespace) -> int:
@@ -239,6 +277,25 @@ def _print_phase3_error(
         output["gallery_outcomes"] = gallery_outcomes
     if preliminary_status is not None:
         output["preliminary_scan_status"] = preliminary_status
+    print(json.dumps(output, indent=2, sort_keys=True))
+
+
+def _print_phase4_error(
+    message: str,
+    *,
+    preliminary_phase3_status: str | None = None,
+    preliminary_phase4_status: str | None = None,
+) -> None:
+    output: dict[str, object] = {
+        "schema_version": 0,
+        "scope": "PHASE4_TEMPORAL_SINGLE_FRAME_DETECTION",
+        "status": "QC_INCOMPLETE",
+        "error": message,
+    }
+    if preliminary_phase3_status is not None:
+        output["preliminary_phase3_status"] = preliminary_phase3_status
+    if preliminary_phase4_status is not None:
+        output["preliminary_phase4_status"] = preliminary_phase4_status
     print(json.dumps(output, indent=2, sort_keys=True))
 
 

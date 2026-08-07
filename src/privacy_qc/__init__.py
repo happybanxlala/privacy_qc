@@ -1,3 +1,3 @@
-"""Python Privacy QC through Phase 3 full-frame candidate evidence."""
+"""Python Privacy QC through Phase 4 temporal single-frame evidence."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
