@@ -6,20 +6,20 @@ models:
   face_recognizer: sface
   yunet_path: .local/models/face_detection_yunet_2023mar.onnx
   sface_path: .local/models/face_recognition_sface_2021dec.onnx
-  detector_score_threshold: 0.9
+  detector_score_threshold: 0.5
   detector_nms_threshold: 0.3
   detector_top_k: 5000
 
 identity:
   minimum_reference_face_size: 80
-  minimum_reference_laplacian_variance: 50.0
+  minimum_reference_laplacian_variance: 4.0
   comparison_top_k: 3
 
 phase3:
   # Initial recall-first calibration values, not universal production thresholds.
   detector_score_threshold: 0.5
   candidate_metric: max_similarity
-  candidate_threshold: 0.3
+  candidate_threshold: 0.45
 
 phase4:
   # Provisional recall-first temporal evidence calibration, not biometric truth.
